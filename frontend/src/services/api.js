@@ -1,15 +1,23 @@
 import axios from "axios";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const rawApiUrl = (
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000/api"
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+// Ensure the base URL ends with /api whether or not the deployer included it in VITE_API_URL.
+const API_BASE_URL = rawApiUrl.endsWith("/api") ? rawApiUrl : `${rawApiUrl}/api`;
 
 /**
  * Shared Axios instance configured for the Express backend.
- * Uses a 10s timeout so offline/unreachable server states surface quickly to the UI.
+ * Uses a 30s timeout to accommodate free-tier hosting cold starts while still surfacing offline errors.
  */
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -21,7 +29,7 @@ const apiClient = axios.create({
  */
 export function extractApiError(error, fallbackMessage = "Something went wrong.") {
   if (!error.response) {
-    return "Cannot reach the API server. Verify that the backend is running on port 5000.";
+    return "Cannot reach the API server. Verify that the backend service is running and reachable.";
   }
 
   const data = error.response.data;

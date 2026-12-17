@@ -135,7 +135,7 @@ Edit `backend/.env` and set your MongoDB connection string:
 ```env
 PORT=5000
 MONGO_URI=your_mongodb_connection_string
-CLIENT_ORIGIN=http://localhost:5173
+FRONTEND_URL=http://localhost:5173
 ```
 *(Optional)* Seed sample services and incidents:
 ```bash
@@ -150,7 +150,7 @@ cp .env.example .env
 ```
 Verify `frontend/.env`:
 ```env
-VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5000/api
 ```
 
 ---

@@ -11,15 +11,25 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 
-// Allow requests from the React dev server (and support comma-separated origins if needed).
-const allowedOrigins = CLIENT_ORIGIN.split(",").map((origin) => origin.trim());
+// Normalize configured frontend origins (strip trailing slashes) and always permit local Vite dev server.
+const rawOrigins = [
+  process.env.FRONTEND_URL,
+  process.env.CLIENT_ORIGIN,
+  "http://localhost:5173",
+]
+  .filter(Boolean)
+  .flatMap((entry) => entry.split(","))
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set(rawOrigins));
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Permit non-browser clients (curl, Postman) that send no Origin header.
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Permit non-browser clients (curl, Postman, Render health checks) that send no Origin header.
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
         return callback(null, true);
       }
       const corsError = new Error(`CORS blocked for origin: ${origin}`);
