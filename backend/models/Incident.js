@@ -124,20 +124,47 @@ const incidentSchema = new mongoose.Schema(
   }
 );
 
-// Compound and single-field indexes to keep dashboard filtering and sorting fast.
+// Compound indexes tailored to dashboard filters, service health lookups, and MTTR sorting.
 incidentSchema.index({ status: 1, severity: 1, createdAt: -1 });
-incidentSchema.index({ service: 1 });
+incidentSchema.index({ status: 1, environment: 1 });
+incidentSchema.index({ service: 1, status: 1, resolvedAt: -1 });
 
 /**
- * Automatically manages resolvedAt and durationMinutes (MTTR) whenever an incident
- * transitions into or out of the "resolved" state. Because pre("save") runs on doc.save(),
- * controllers update incidents via findById + save() rather than findByIdAndUpdate().
+ * Validates lifecycle timestamps before Mongoose runs field validators.
+ * Ensures resolvedAt defaults cleanly when resolved, is never earlier than startedAt,
+ * and is never set in the future. Also clears resolution fields when reopened.
  */
-incidentSchema.pre("save", function () {
+incidentSchema.pre("validate", function () {
+  // Allow 60s tolerance for minor client/server clock skew on datetime-local inputs.
+  const maxAllowedMs = Date.now() + 60000;
+
+  if (this.startedAt && this.startedAt.getTime() > maxAllowedMs) {
+    this.invalidate("startedAt", "Start time cannot be in the future.");
+  }
+
   if (this.status === "resolved") {
     if (!this.resolvedAt) {
       this.resolvedAt = new Date();
     }
+    if (this.startedAt && this.resolvedAt.getTime() < this.startedAt.getTime()) {
+      this.invalidate("resolvedAt", "Resolved time cannot be earlier than incident start time.");
+    }
+    if (this.resolvedAt.getTime() > maxAllowedMs) {
+      this.invalidate("resolvedAt", "Resolved time cannot be in the future.");
+    }
+  } else {
+    this.resolvedAt = null;
+    this.durationMinutes = null;
+  }
+});
+
+/**
+ * Automatically computes durationMinutes (MTTR) whenever a resolved incident is saved.
+ * Controllers update incidents via findById + save() so pre("validate") and pre("save")
+ * always run with full document context.
+ */
+incidentSchema.pre("save", function () {
+  if (this.status === "resolved" && this.resolvedAt) {
     const startMs = this.startedAt ? this.startedAt.getTime() : Date.now();
     const endMs = this.resolvedAt.getTime();
     this.durationMinutes = Math.max(0, Math.round((endMs - startMs) / 60000));
